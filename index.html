@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no"/>
+  <meta name="theme-color" content="#050a0f"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="SNAKE"/>
+  <meta name="description" content="Snake rétro-futuriste néon"/>
+  <link rel="manifest" href="manifest.json"/>
+  <link rel="apple-touch-icon" href="icon-192.png"/>
+  <title>SNAKE</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; width: 100%;
+      background: #050a0f;
+      overflow: hidden;
+      touch-action: none;
+      font-family: 'Courier New', monospace;
+    }
+    #app {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      padding: 12px;
+      position: relative;
+    }
+    #grid-bg {
+      position: fixed; inset: 0; opacity: 0.04; pointer-events: none;
+      background-image:
+        linear-gradient(#00ffe5 1px, transparent 1px),
+        linear-gradient(90deg, #00ffe5 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+    #title-area { text-align: center; margin-bottom: 14px; letter-spacing: 0.35em; }
+    #subtitle { font-size: 10px; color: #00ffe5; opacity: 0.45; margin-bottom: 4px; text-transform: uppercase; }
+    #title {
+      font-size: clamp(22px, 6vw, 32px);
+      font-weight: bold; color: #00ffe5;
+      text-shadow: 0 0 18px #00ffe5, 0 0 50px #00ffe570;
+      letter-spacing: 0.5em; text-transform: uppercase;
+    }
+    #scoreboard {
+      display: flex; gap: 36px; margin-bottom: 14px;
+      font-size: 11px; letter-spacing: 0.25em;
+    }
+    .score-block { text-align: center; }
+    .score-label { color: #ffffff35; margin-bottom: 2px; text-transform: uppercase; }
+    .score-value { font-size: 20px; font-weight: bold; }
+    #score-val { color: #fff; transition: color 0.1s, text-shadow 0.1s; }
+    #score-val.flash { color: #ffe600; text-shadow: 0 0 16px #ffe600; }
+    #best-val { color: #ff2d78; text-shadow: 0 0 10px #ff2d7850; }
+    #board-wrap {
+      position: relative;
+      border: 1px solid #00ffe528;
+      box-shadow: 0 0 28px #00ffe514, inset 0 0 28px #00000080;
+      background: #020c12;
+      overflow: hidden;
+    }
+    #scanlines {
+      position: absolute; inset: 0; pointer-events: none; z-index: 10;
+      background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,0,0,0.07) 3px, rgba(0,0,0,0.07) 4px);
+    }
+    canvas { display: block; }
+    #overlay {
+      position: absolute; inset: 0; z-index: 20;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: rgba(2,12,18,0.9);
+      transition: opacity 0.3s;
+    }
+    #overlay.hidden { opacity: 0; pointer-events: none; }
+    #overlay-title {
+      font-size: clamp(14px, 4vw, 20px);
+      letter-spacing: 0.4em; margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+    #overlay-score { color: #ffffff45; font-size: 11px; letter-spacing: 0.3em; margin-bottom: 22px; }
+    #btn {
+      background: transparent; cursor: pointer;
+      font-family: 'Courier New', monospace;
+      font-size: 12px; letter-spacing: 0.3em;
+      padding: 10px 30px; text-transform: uppercase;
+      transition: background 0.2s;
+    }
+    #btn.cyan { border: 1px solid #00ffe5; color: #00ffe5; box-shadow: 0 0 18px #00ffe522; }
+    #btn.cyan:hover { background: #00ffe518; }
+    #btn.pink { border: 1px solid #ff2d78; color: #ff2d78; box-shadow: 0 0 18px #ff2d7822; }
+    #btn.pink:hover { background: #ff2d7818; }
+    #hint { color: #ffffff25; font-size: 9px; margin-top: 18px; letter-spacing: 0.2em; }
+    #dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      grid-template-rows: repeat(3, 44px);
+      gap: 4px; margin-top: 18px;
+    }
+    .dpad-btn {
+      background: #00ffe50c; border: 1px solid #00ffe528;
+      color: #00ffe5; font-size: 15px; cursor: pointer;
+      border-radius: 4px; display: flex; align-items: center; justify-content: center;
+      transition: background 0.1s; -webkit-tap-highlight-color: transparent;
+    }
+    .dpad-btn:active { background: #00ffe528; }
+    .dpad-empty { background: transparent; border: none; }
+    #install-banner {
+      display: none;
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: #0d1f2d; border-top: 1px solid #00ffe530;
+      padding: 12px 20px; z-index: 100;
+      align-items: center; justify-content: space-between;
+      font-size: 12px; color: #00ffe5; letter-spacing: 0.1em;
+    }
+    #install-banner.show { display: flex; }
+    #install-btn {
+      background: #00ffe5; color: #050a0f;
+      border: none; padding: 6px 16px;
+      font-family: 'Courier New', monospace;
+      font-size: 11px; font-weight: bold;
+      letter-spacing: 0.2em; cursor: pointer; border-radius: 2px;
+    }
+    #install-close { background: none; border: none; color: #ffffff40; cursor: pointer; font-size: 18px; }
+    @keyframes foodPulse {
+      0%   { transform: scale(0.85); }
+      100% { transform: scale(1.1); }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div id="grid-bg"></div>
+  <div id="title-area">
+    <div id="subtitle">Système Arcade</div>
+    <div id="title">Snake</div>
+  </div>
+  <div id="scoreboard">
+    <div class="score-block">
+      <div class="score-label">Score</div>
+      <div class="score-value" id="score-val">0000</div>
+    </div>
+    <div class="score-block">
+      <div class="score-label">Best</div>
+      <div class="score-value" id="best-val">0000</div>
+    </div>
+  </div>
+  <div id="board-wrap">
+    <div id="scanlines"></div>
+    <canvas id="canvas"></canvas>
+    <div id="overlay">
+      <div id="overlay-title" style="color:#00ffe5;text-shadow:0 0 18px #00ffe5">Prêt ?</div>
+      <div id="overlay-score"></div>
+      <button id="btn" class="cyan">Démarrer</button>
+      <div id="hint">↑ ↓ ← → &nbsp;|&nbsp; WASD &nbsp;|&nbsp; Swipe</div>
+    </div>
+  </div>
+  <div id="dpad">
+    <div class="dpad-empty"></div>
+    <button class="dpad-btn" data-dx="0" data-dy="-1">▲</button>
+    <div class="dpad-empty"></div>
+    <button class="dpad-btn" data-dx="-1" data-dy="0">◀</button>
+    <div class="dpad-empty"></div>
+    <button class="dpad-btn" data-dx="1" data-dy="0">▶</button>
+    <div class="dpad-empty"></div>
+    <button class="dpad-btn" data-dx="0" data-dy="1">▼</button>
+    <div class="dpad-empty"></div>
+  </div>
+</div>
+
+<div id="install-banner">
+  <span>📲 Installer Snake sur l'écran d'accueil</span>
+  <div style="display:flex;gap:10px;align-items:center">
+    <button id="install-btn">Installer</button>
+    <button id="install-close">×</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ── Config ──────────────────────────────────────────────
+  const GRID = 20, SPEED = 130;
+  const COLORS = ['#00ffe5','#ff2d78','#ffe600','#7b2fff','#00ff88'];
+
+  // ── Canvas sizing ────────────────────────────────────────
+  const canvas = document.getElementById('canvas');
+  const ctx    = canvas.getContext('2d');
+  const wrap   = document.getElementById('board-wrap');
+
+  function resize() {
+    const maxW = Math.min(window.innerWidth - 24, window.innerHeight * 0.58, 440);
+    const cell = Math.floor(maxW / GRID);
+    const size = cell * GRID;
+    canvas.width  = size; canvas.height = size;
+    wrap.style.width  = size + 'px';
+    wrap.style.height = size + 'px';
+    return cell;
+  }
+  let CELL = resize();
+  window.addEventListener('resize', () => { CELL = resize(); draw(); });
+
+  // ── State ────────────────────────────────────────────────
+  let snake, dir, nextDir, food, foodColor, score, best = 0, status = 'idle';
+  let interval = null, flashTO = null;
+
+  function rnd(s) {
+    let p;
+    do { p = { x: Math.random()*GRID|0, y: Math.random()*GRID|0 }; }
+    while (s.some(q => q.x===p.x && q.y===p.y));
+    return p;
+  }
+
+  function start() {
+    snake    = [{ x:10, y:10 }];
+    dir      = { x:1, y:0 };
+    nextDir  = { x:1, y:0 };
+    food     = rnd(snake);
+    foodColor= COLORS[Math.random()*COLORS.length|0];
+    score    = 0;
+    status   = 'running';
+    updateScore(0);
+    hideOverlay();
+    clearInterval(interval);
+    interval = setInterval(step, SPEED);
+  }
+
+  function step() {
+    dir = nextDir;
+    const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+    if (head.x<0||head.x>=GRID||head.y<0||head.y>=GRID||snake.some(s=>s.x===head.x&&s.y===head.y)) {
+      clearInterval(interval);
+      status = 'dead';
+      if (score > best) best = score;
+      document.getElementById('best-val').textContent = pad(best);
+      showOverlay(true);
+      return;
+    }
+    const ate = head.x===food.x && head.y===food.y;
+    snake = ate ? [head,...snake] : [head,...snake.slice(0,-1)];
+    if (ate) {
+      food      = rnd(snake);
+      foodColor = COLORS[Math.random()*COLORS.length|0];
+      score    += 10;
+      updateScore(score);
+      flashScore();
+    }
+    draw();
+  }
+
+  // ── Drawing ──────────────────────────────────────────────
+  let foodPhase = 0;
+  function draw() {
+    const s = canvas.width;
+    ctx.clearRect(0,0,s,s);
+
+    // subtle grid
+    ctx.strokeStyle = 'rgba(0,255,229,0.04)';
+    ctx.lineWidth = 0.5;
+    for (let i=0;i<=GRID;i++) {
+      ctx.beginPath(); ctx.moveTo(i*CELL,0); ctx.lineTo(i*CELL,s); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0,i*CELL); ctx.lineTo(s,i*CELL); ctx.stroke();
+    }
+
+    // snake
+    snake.forEach((seg,i) => {
+      const isHead = i===0;
+      const alpha  = Math.max(0.25, 1 - (i/(snake.length+1))*0.7);
+      ctx.save();
+      ctx.shadowBlur  = isHead ? 14 : 7;
+      ctx.shadowColor = `rgba(0,255,229,${alpha})`;
+      ctx.fillStyle   = isHead ? '#00ffe5' : `rgba(0,255,229,${alpha*0.88})`;
+      const r = isHead ? 5 : 3;
+      roundRect(ctx, seg.x*CELL+1, seg.y*CELL+1, CELL-2, CELL-2, r);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // food pulse
+    foodPhase += 0.06;
+    const pulse = 1 + Math.sin(foodPhase)*0.12;
+    const fc = CELL-4, fx = food.x*CELL+2, fy = food.y*CELL+2;
+    ctx.save();
+    ctx.shadowBlur = 18; ctx.shadowColor = foodColor;
+    ctx.fillStyle  = foodColor;
+    ctx.beginPath();
+    const cx = fx+fc/2, cy = fy+fc/2, r2 = (fc/2)*pulse;
+    ctx.arc(cx,cy,r2,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+
+    requestAnimationFrame(draw);
+  }
+
+  function roundRect(ctx,x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.lineTo(x+w-r,y); ctx.arcTo(x+w,y,x+w,y+r,r);
+    ctx.lineTo(x+w,y+h-r); ctx.arcTo(x+w,y+h,x+w-r,y+h,r);
+    ctx.lineTo(x+r,y+h); ctx.arcTo(x,y+h,x,y+h-r,r);
+    ctx.lineTo(x,y+r); ctx.arcTo(x,y,x+r,y,r);
+    ctx.closePath();
+  }
+
+  // ── UI ───────────────────────────────────────────────────
+  function pad(n){ return String(n).padStart(4,'0'); }
+
+  function updateScore(n){
+    document.getElementById('score-val').textContent = pad(n);
+  }
+
+  function flashScore(){
+    const el = document.getElementById('score-val');
+    el.classList.add('flash');
+    clearTimeout(flashTO);
+    flashTO = setTimeout(()=>el.classList.remove('flash'),220);
+  }
+
+  function hideOverlay(){
+    document.getElementById('overlay').classList.add('hidden');
+  }
+
+  function showOverlay(dead){
+    const ov    = document.getElementById('overlay');
+    const title = document.getElementById('overlay-title');
+    const sub   = document.getElementById('overlay-score');
+    const btn   = document.getElementById('btn');
+    ov.classList.remove('hidden');
+    if (dead) {
+      title.textContent = 'Game Over';
+      title.style.cssText = 'color:#ff2d78;text-shadow:0 0 20px #ff2d78';
+      sub.textContent   = 'Score : ' + score;
+      btn.className     = 'btn pink'; btn.textContent = 'Rejouer';
+    } else {
+      title.textContent = 'Prêt ?';
+      title.style.cssText = 'color:#00ffe5;text-shadow:0 0 18px #00ffe5';
+      sub.textContent   = '';
+      btn.className     = 'btn cyan'; btn.textContent = 'Démarrer';
+    }
+  }
+
+  document.getElementById('btn').addEventListener('click', start);
+
+  // ── Controls: keyboard ───────────────────────────────────
+  const DIRS = {
+    ArrowUp:{x:0,y:-1}, ArrowDown:{x:0,y:1}, ArrowLeft:{x:-1,y:0}, ArrowRight:{x:1,y:0},
+    w:{x:0,y:-1}, s:{x:0,y:1}, a:{x:-1,y:0}, d:{x:1,y:0}
+  };
+  document.addEventListener('keydown', e => {
+    const d = DIRS[e.key]; if (!d) return;
+    e.preventDefault();
+    if (d.x===-dir.x && d.y===-dir.y) return;
+    nextDir = d;
+    if (status!=='running') start();
+  });
+
+  // ── Controls: D-pad ──────────────────────────────────────
+  document.querySelectorAll('.dpad-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const d = { x:+btn.dataset.dx, y:+btn.dataset.dy };
+      if (d.x===-dir.x && d.y===-dir.y) return;
+      nextDir = d;
+      if (status!=='running') start();
+    });
+  });
+
+  // ── Controls: swipe ──────────────────────────────────────
+  let t0;
+  document.addEventListener('touchstart', e=>{ t0=e.touches[0]; }, {passive:true});
+  document.addEventListener('touchend', e=>{
+    if(!t0) return;
+    const dx=e.changedTouches[0].clientX-t0.clientX;
+    const dy=e.changedTouches[0].clientY-t0.clientY;
+    if(Math.abs(dx)<12&&Math.abs(dy)<12) return;
+    let d;
+    if(Math.abs(dx)>Math.abs(dy)) d = dx>0?{x:1,y:0}:{x:-1,y:0};
+    else                           d = dy>0?{x:0,y:1}:{x:0,y:-1};
+    if(d.x===-dir.x&&d.y===-dir.y) return;
+    nextDir=d;
+    if(status!=='running') start();
+  }, {passive:true});
+
+  // ── Service Worker ────────────────────────────────────────
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+
+  // ── Install prompt ────────────────────────────────────────
+  let deferredPrompt;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    document.getElementById('install-banner').classList.add('show');
+  });
+  document.getElementById('install-btn').addEventListener('click', async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    if (outcome === 'accepted') document.getElementById('install-banner').classList.remove('show');
+    deferredPrompt = null;
+  });
+  document.getElementById('install-close').addEventListener('click', () => {
+    document.getElementById('install-banner').classList.remove('show');
+  });
+
+  // ── Boot ──────────────────────────────────────────────────
+  draw();
+})();
+</script>
+</body>
+</html>
